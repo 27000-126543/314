@@ -8,7 +8,6 @@ import {
 import { useContentStore } from '@/stores/contentStore'
 import { useAuthStore } from '@/stores/authStore'
 import { useInteractionStore } from '@/stores/interactionStore'
-import { useEarningsStore } from '@/stores/earningsStore'
 import { mockComments, mockColumns } from '@/data/mockData'
 import Modal from '@/components/common/Modal'
 import type { Comment } from '@/types'
@@ -27,14 +26,11 @@ const typeBadgeClass: Record<string, string> = {
 
 const presetAmounts = [5, 10, 20, 50]
 
-const CREATOR_SHARE = 0.7
-
 export default function ContentDetail() {
   const { contentId } = useParams<{ contentId: string }>()
   const { contents, loadContents, likeContent, refreshContents } = useContentStore()
   const { currentUser } = useAuthStore()
   const { hasPurchased, purchaseContent, purchaseColumn, rewardContent } = useInteractionStore()
-  const { addRevenue } = useEarningsStore()
 
   const [liked, setLiked] = useState(false)
   const [bookmarked, setBookmarked] = useState(false)
@@ -99,12 +95,8 @@ export default function ContentDetail() {
 
     if (subscribeColumn && column) {
       purchaseColumn(column.id, column.price, currentUser.id)
-      const creatorRevenue = Math.round(column.price * CREATOR_SHARE * 100) / 100
-      addRevenue(creatorRevenue)
     } else {
       purchaseContent(content.id, content.price, currentUser.id)
-      const creatorRevenue = Math.round(content.price * CREATOR_SHARE * 100) / 100
-      addRevenue(creatorRevenue)
     }
     setShowPaymentModal(false)
     setToastMessage('购买成功！')
@@ -118,8 +110,6 @@ export default function ContentDetail() {
 
     const success = rewardContent(content.id, amount, currentUser?.id ?? 'anon')
     if (success) {
-      const creatorRevenue = Math.round(amount * CREATOR_SHARE * 100) / 100
-      addRevenue(creatorRevenue)
       refreshContents()
       setShowRewardDrawer(false)
       setToastMessage('打赏成功！已实时到账')
@@ -150,7 +140,6 @@ export default function ContentDetail() {
     return h
   })
 
-  const payPrice = subscribeColumn && column ? column.price : content.price
   const payLabel = subscribeColumn && column ? `订阅专栏 · ¥${column.price}` : `单篇购买 · ¥${content.price}`
 
   return (

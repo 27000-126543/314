@@ -34,25 +34,41 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
   loadDashboard: () => {
     const { filterType, filterPeriod } = get();
 
+    const approvedContents = mockContents.filter((c) => c.status === 'approved');
+    const typeFiltered = filterType
+      ? approvedContents.filter((c) => c.type === filterType)
+      : approvedContents;
+
+    const totalContent = typeFiltered.length;
+
+    const typeRevenue = typeFiltered.reduce((s, c) => s + c.revenue, 0);
+
     let contentByType = mockAdminDashboard.contentByType;
     if (filterType) {
       contentByType = contentByType.filter((c) => c.type === filterType);
     }
 
-    const filteredRevenueTrend = filterByPeriod(mockAdminDashboard.revenueTrend, filterPeriod);
+    const revenueTrendBase = mockAdminDashboard.revenueTrend;
+    const filteredRevenueTrend = filterByPeriod(revenueTrendBase, filterPeriod);
+    if (filteredRevenueTrend.length > 0) {
+      const lastEntry = filteredRevenueTrend[filteredRevenueTrend.length - 1];
+      const liveDelta = mockAdminDashboard.totalRevenue - revenueTrendBase.reduce((s, r) => s + r.revenue, 0);
+      if (liveDelta > 0) {
+        lastEntry.revenue += liveDelta;
+      }
+    }
+
     const filteredRetention = filterByPeriod(mockAdminDashboard.userRetention, filterPeriod);
     const filteredReviewEff = filterByPeriod(mockAdminDashboard.reviewEfficiency, filterPeriod);
-
-    const totalRevenueFromTrend = filteredRevenueTrend.reduce((s, r) => s + r.revenue, 0);
-
-    let totalContent = mockContents.filter((c) => c.status === 'approved').length;
-    if (filterType) {
-      totalContent = mockContents.filter((c) => c.status === 'approved' && c.type === filterType).length;
-    }
 
     let avgReviewTime = mockAdminDashboard.avgReviewTime;
     if (filteredReviewEff.length > 0) {
       avgReviewTime = Math.round((filteredReviewEff.reduce((s, r) => s + r.avgTime, 0) / filteredReviewEff.length) * 10) / 10;
+    }
+
+    let totalRevenue = typeRevenue;
+    if (!filterType) {
+      totalRevenue = mockAdminDashboard.totalRevenue;
     }
 
     const dashboard: AdminDashboard = {
@@ -60,12 +76,21 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
       dailyActiveUsers: mockAdminDashboard.dailyActiveUsers,
       paymentConversionRate: mockAdminDashboard.paymentConversionRate,
       avgReviewTime,
-      totalRevenue: totalRevenueFromTrend,
+      totalRevenue,
       contentByType,
       revenueTrend: filteredRevenueTrend,
-      creatorActivity: filterType
-        ? mockAdminDashboard.creatorActivity.map((c) => ({ ...c }))
-        : mockAdminDashboard.creatorActivity,
+      creatorActivity: mockAdminDashboard.creatorActivity
+        .map((c) => {
+          const creatorContents = filterType
+            ? mockContents.filter((mc) => mc.authorId === c.creatorId && mc.type === filterType && mc.status === 'approved')
+            : mockContents.filter((mc) => mc.authorId === c.creatorId && mc.status === 'approved');
+          return {
+            ...c,
+            contentCount: creatorContents.length,
+            revenue: creatorContents.reduce((s, mc) => s + mc.revenue, 0),
+          };
+        })
+        .filter((c) => c.contentCount > 0),
       userRetention: filteredRetention,
       reviewEfficiency: filteredReviewEff,
       hotPredictions: mockAdminDashboard.hotPredictions,
