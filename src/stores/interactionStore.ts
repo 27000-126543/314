@@ -1,14 +1,17 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Purchase, Reward } from '@/types';
-import { mockPurchases, mockRewards, mockContents, mockEarningsOverview, mockAdminDashboard, mockColumns } from '@/data/mockData';
+import type { Purchase } from '@/types';
+import { mockContents, mockEarningsOverview, mockAdminDashboard, mockColumns } from '@/data/mockData';
+import { useTransactionStore } from '@/stores/transactionStore';
 
 const CREATOR_SHARE = 0.7;
+const PLATFORM_SHARE = 0.3;
 
 interface UserPurchaseData {
   purchasedContentIds: string[];
   purchasedColumnIds: string[];
   purchases: Purchase[];
+  rewardCounts: Record<string, number>;
 }
 
 interface InteractionState {
@@ -20,10 +23,11 @@ interface InteractionState {
   hasPurchased: (contentId: string, columnId: string | null) => boolean;
   rewardContent: (contentId: string, amount: number, userId: string) => boolean;
   getUserPurchases: (userId: string) => Purchase[];
+  getRewardCount: (contentId: string) => number;
 }
 
 function getUserData(state: InteractionState, userId: string): UserPurchaseData {
-  return state.allUserData[userId] || { purchasedContentIds: [], purchasedColumnIds: [], purchases: [] };
+  return state.allUserData[userId] || { purchasedContentIds: [], purchasedColumnIds: [], purchases: [], rewardCounts: {} };
 }
 
 export const useInteractionStore = create<InteractionState>()(
@@ -40,6 +44,12 @@ export const useInteractionStore = create<InteractionState>()(
         const userData = getUserData(get(), userId);
         if (userData.purchasedContentIds.includes(contentId)) return;
 
+        const content = mockContents.find((c) => c.id === contentId);
+        if (!content) return;
+
+        const txStore = useTransactionStore.getState();
+        if (txStore.hasTransaction('purchase', userId, contentId, null)) return;
+
         const purchase: Purchase = {
           id: `p${Date.now()}`,
           userId,
@@ -48,16 +58,29 @@ export const useInteractionStore = create<InteractionState>()(
           type: 'paid',
           createdAt: new Date().toISOString(),
         };
-        mockPurchases.push(purchase);
 
         const creatorRevenue = Math.round(price * CREATOR_SHARE * 100) / 100;
-        const content = mockContents.find((c) => c.id === contentId);
-        if (content) {
-          content.revenue += creatorRevenue;
-        }
+        const platformRevenue = Math.round(price * PLATFORM_SHARE * 100) / 100;
+
+        content.revenue += creatorRevenue;
         mockEarningsOverview.totalEarnings += creatorRevenue;
         mockEarningsOverview.withdrawable += creatorRevenue;
         mockAdminDashboard.totalRevenue += price;
+
+        txStore.addTransaction({
+          type: 'purchase',
+          userId,
+          creatorId: content.authorId,
+          contentId,
+          columnId: content.columnId,
+          contentType: content.type,
+          sourceTitle: content.title,
+          amount: price,
+          creatorShare: creatorRevenue,
+          platformShare: platformRevenue,
+          status: 'completed',
+          createdAt: new Date().toISOString(),
+        });
 
         set((state) => ({
           allUserData: {
@@ -66,6 +89,7 @@ export const useInteractionStore = create<InteractionState>()(
               purchasedContentIds: [...userData.purchasedContentIds, contentId],
               purchasedColumnIds: userData.purchasedColumnIds,
               purchases: [...userData.purchases, purchase],
+              rewardCounts: userData.rewardCounts,
             },
           },
         }));
@@ -75,6 +99,12 @@ export const useInteractionStore = create<InteractionState>()(
         const userData = getUserData(get(), userId);
         if (userData.purchasedColumnIds.includes(columnId)) return;
 
+        const column = mockColumns.find((c) => c.id === columnId);
+        if (!column) return;
+
+        const txStore = useTransactionStore.getState();
+        if (txStore.hasTransaction('subscription', userId, null, columnId)) return;
+
         const purchase: Purchase = {
           id: `p${Date.now()}`,
           userId,
@@ -83,22 +113,35 @@ export const useInteractionStore = create<InteractionState>()(
           type: 'column',
           createdAt: new Date().toISOString(),
         };
-        mockPurchases.push(purchase);
 
-        const column = mockColumns.find((c) => c.id === columnId);
-        if (column) {
-          const creatorRevenue = Math.round(price * CREATOR_SHARE * 100) / 100;
-          column.subscriberCount += 1;
-          const creatorId = column.creatorId;
-          const creatorContents = mockContents.filter((c) => c.authorId === creatorId && c.columnId === columnId);
-          const perContent = creatorContents.length > 0 ? creatorRevenue / creatorContents.length : 0;
-          creatorContents.forEach((c) => {
-            c.revenue += Math.round(perContent * 100) / 100;
-          });
-          mockEarningsOverview.totalEarnings += creatorRevenue;
-          mockEarningsOverview.withdrawable += creatorRevenue;
-          mockAdminDashboard.totalRevenue += price;
-        }
+        const creatorRevenue = Math.round(price * CREATOR_SHARE * 100) / 100;
+        const platformRevenue = Math.round(price * PLATFORM_SHARE * 100) / 100;
+
+        column.subscriberCount += 1;
+        const creatorId = column.creatorId;
+        const creatorContents = mockContents.filter((c) => c.authorId === creatorId && c.columnId === columnId);
+        const perContent = creatorContents.length > 0 ? creatorRevenue / creatorContents.length : 0;
+        creatorContents.forEach((c) => {
+          c.revenue += Math.round(perContent * 100) / 100;
+        });
+        mockEarningsOverview.totalEarnings += creatorRevenue;
+        mockEarningsOverview.withdrawable += creatorRevenue;
+        mockAdminDashboard.totalRevenue += price;
+
+        txStore.addTransaction({
+          type: 'subscription',
+          userId,
+          creatorId: column.creatorId,
+          contentId: null,
+          columnId,
+          contentType: null,
+          sourceTitle: column.title,
+          amount: price,
+          creatorShare: creatorRevenue,
+          platformShare: platformRevenue,
+          status: 'completed',
+          createdAt: new Date().toISOString(),
+        });
 
         set((state) => ({
           allUserData: {
@@ -107,6 +150,7 @@ export const useInteractionStore = create<InteractionState>()(
               purchasedContentIds: userData.purchasedContentIds,
               purchasedColumnIds: [...userData.purchasedColumnIds, columnId],
               purchases: [...userData.purchases, purchase],
+              rewardCounts: userData.rewardCounts,
             },
           },
         }));
@@ -125,23 +169,48 @@ export const useInteractionStore = create<InteractionState>()(
       rewardContent: (contentId: string, amount: number, userId: string) => {
         if (!amount || amount <= 0 || isNaN(amount)) return false;
 
-        const reward: Reward = {
-          id: `r${Date.now()}`,
-          userId,
-          contentId,
-          amount,
-          createdAt: new Date().toISOString(),
-        };
-        mockRewards.push(reward);
-
         const content = mockContents.find((c) => c.id === contentId);
-        if (content) {
-          content.rewards += 1;
-          const creatorRevenue = Math.round(amount * CREATOR_SHARE * 100) / 100;
-          content.revenue += creatorRevenue;
-          mockEarningsOverview.totalEarnings += creatorRevenue;
-          mockEarningsOverview.withdrawable += creatorRevenue;
-        }
+        if (!content) return false;
+
+        const creatorRevenue = Math.round(amount * CREATOR_SHARE * 100) / 100;
+        const platformRevenue = Math.round(amount * PLATFORM_SHARE * 100) / 100;
+
+        content.revenue += creatorRevenue;
+        mockEarningsOverview.totalEarnings += creatorRevenue;
+        mockEarningsOverview.withdrawable += creatorRevenue;
+
+        const txStore = useTransactionStore.getState();
+        txStore.addTransaction({
+          type: 'reward',
+          userId,
+          creatorId: content.authorId,
+          contentId,
+          columnId: content.columnId,
+          contentType: content.type,
+          sourceTitle: content.title,
+          amount,
+          creatorShare: creatorRevenue,
+          platformShare: platformRevenue,
+          status: 'completed',
+          createdAt: new Date().toISOString(),
+        });
+
+        set((state) => {
+          const userData = getUserData(state, userId);
+          const currentCount = userData.rewardCounts[contentId] || 0;
+          return {
+            allUserData: {
+              ...state.allUserData,
+              [userId]: {
+                ...userData,
+                rewardCounts: {
+                  ...userData.rewardCounts,
+                  [contentId]: currentCount + 1,
+                },
+              },
+            },
+          };
+        });
 
         return true;
       },
@@ -151,6 +220,16 @@ export const useInteractionStore = create<InteractionState>()(
         const userData = allUserData[userId];
         if (!userData) return [];
         return userData.purchases;
+      },
+
+      getRewardCount: (contentId: string) => {
+        const { allUserData } = get();
+        let total = 0;
+        for (const userId of Object.keys(allUserData)) {
+          const count = allUserData[userId].rewardCounts[contentId] || 0;
+          total += count;
+        }
+        return total;
       },
     }),
     {

@@ -30,7 +30,7 @@ export default function ContentDetail() {
   const { contentId } = useParams<{ contentId: string }>()
   const { contents, loadContents, likeContent, refreshContents } = useContentStore()
   const { currentUser } = useAuthStore()
-  const { hasPurchased, purchaseContent, purchaseColumn, rewardContent } = useInteractionStore()
+  const { hasPurchased, purchaseContent, purchaseColumn, rewardContent, getRewardCount } = useInteractionStore()
 
   const [liked, setLiked] = useState(false)
   const [bookmarked, setBookmarked] = useState(false)
@@ -379,7 +379,7 @@ export default function ContentDetail() {
           </button>
           <button onClick={() => setShowRewardDrawer(true)} className="flex flex-col items-center gap-0.5">
             <Gift className="h-5 w-5 text-gold-400" />
-            <span className="text-caption text-gold-600">打赏 {content.rewards > 0 ? `(${content.rewards})` : ''}</span>
+            <span className="text-caption text-gold-600">打赏 {(() => { const r = content.rewards + getRewardCount(content.id); return r > 0 ? `(${r})` : '' })()}</span>
           </button>
         </div>
       </div>

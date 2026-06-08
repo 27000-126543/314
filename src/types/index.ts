@@ -86,6 +86,26 @@ export interface Comment {
   createdAt: string;
 }
 
+export type TransactionType = 'purchase' | 'subscription' | 'reward' | 'withdraw_freeze' | 'withdraw_complete';
+
+export type TransactionStatus = 'completed' | 'frozen' | 'settled';
+
+export interface Transaction {
+  id: string;
+  type: TransactionType;
+  userId: string;
+  creatorId: string;
+  contentId: string | null;
+  columnId: string | null;
+  contentType: ContentType | null;
+  sourceTitle: string;
+  amount: number;
+  creatorShare: number;
+  platformShare: number;
+  status: TransactionStatus;
+  createdAt: string;
+}
+
 export interface Purchase {
   id: string;
   userId: string;

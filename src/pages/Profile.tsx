@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { Camera, PenTool, Crown, Eye, ShoppingBag, Heart } from 'lucide-react'
+import { Camera, PenTool, Crown, Eye, ShoppingBag, Heart, X, ExternalLink } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useContentStore } from '@/stores/contentStore'
 import { useInteractionStore } from '@/stores/interactionStore'
-import { mockUsers, mockColumns } from '@/data/mockData'
+import { mockUsers, mockColumns, mockContents } from '@/data/mockData'
 import ContentCard from '@/components/common/ContentCard'
+import Modal from '@/components/common/Modal'
+import type { Purchase } from '@/types'
 
 const tabs = [
   { key: 'browse', label: '我的浏览', icon: Eye },
@@ -22,6 +24,7 @@ export default function Profile() {
   const { contents } = useContentStore()
   const { getUserPurchases } = useInteractionStore()
   const [activeTab, setActiveTab] = useState<TabKey>('browse')
+  const [selectedPurchase, setSelectedPurchase] = useState<Purchase | null>(null)
 
   if (!currentUser) {
     return (
@@ -37,6 +40,26 @@ export default function Profile() {
   const browseContents = contents.length > 0 ? contents.slice(0, 6) : []
   const purchases = getUserPurchases(currentUser.id)
   const followedCreators = mockUsers.filter((u) => u.isCreator).slice(0, 5)
+
+  const getPurchaseInfo = (purchase: Purchase) => {
+    const isColumn = purchase.type === 'column'
+    if (isColumn) {
+      const column = mockColumns.find((c) => c.id === purchase.contentId)
+      return {
+        title: column?.title || '专栏订阅',
+        coverImage: column?.coverImage,
+        link: `/creator/columns`,
+        isColumn: true,
+      }
+    }
+    const content = mockContents.find((c) => c.id === purchase.contentId)
+    return {
+      title: content?.title || '付费内容',
+      coverImage: content?.coverImage,
+      link: content ? `/content/${content.id}` : '#',
+      isColumn: false,
+    }
+  }
 
   return (
     <div className="min-h-screen bg-ivory pb-12">
@@ -161,26 +184,27 @@ export default function Profile() {
                   {purchases.length > 0 ? (
                     <div className="space-y-3">
                       {purchases.map((purchase) => {
-                        const isColumn = purchase.contentId.startsWith('col')
-                        const content = contents.find((c) => c.id === purchase.contentId)
-                        const column = isColumn ? mockColumns.find((c) => c.id === purchase.contentId) : null
-                        const title = isColumn ? (column?.title || '未知专栏') : (content?.title || '未知内容')
-                        const coverImage = isColumn ? column?.coverImage : content?.coverImage
+                        const info = getPurchaseInfo(purchase)
                         return (
                           <div
                             key={purchase.id}
-                            className="flex items-center gap-4 rounded-brand border border-warm-100 p-4"
+                            onClick={() => setSelectedPurchase(purchase)}
+                            className="flex cursor-pointer items-center gap-4 rounded-brand border border-warm-100 p-4 transition-colors hover:border-brand-300 hover:bg-brand-50/30"
                           >
-                            {coverImage && (
+                            {info.coverImage ? (
                               <img
-                                src={coverImage}
-                                alt={title}
+                                src={info.coverImage}
+                                alt={info.title}
                                 className="h-16 w-24 rounded-brand object-cover"
                               />
+                            ) : (
+                              <div className="flex h-16 w-24 items-center justify-center rounded-brand bg-warm-100">
+                                <ShoppingBag className="h-6 w-6 text-warm-300" />
+                              </div>
                             )}
                             <div className="flex-1 min-w-0">
                               <h4 className="truncate text-body font-medium text-charcoal">
-                                {title}
+                                {info.title}
                               </h4>
                               <p className="mt-1 text-caption text-warm-400">
                                 {new Date(purchase.createdAt).toLocaleDateString('zh-CN')}
@@ -248,6 +272,68 @@ export default function Profile() {
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={!!selectedPurchase}
+        onClose={() => setSelectedPurchase(null)}
+        title="订单详情"
+        size="sm"
+      >
+        {selectedPurchase && (() => {
+          const info = getPurchaseInfo(selectedPurchase)
+          return (
+            <div className="space-y-4">
+              {info.coverImage && (
+                <img
+                  src={info.coverImage}
+                  alt={info.title}
+                  className="h-40 w-full rounded-brand object-cover"
+                />
+              )}
+              <div>
+                <p className="text-caption text-warm-400">标题</p>
+                <p className="text-body font-medium text-charcoal">{info.title}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-caption text-warm-400">订单类型</p>
+                  <span className={`badge-tag ${info.isColumn ? 'badge-gold' : 'badge-brand'}`}>
+                    {info.isColumn ? '专栏订阅' : '单篇购买'}
+                  </span>
+                </div>
+                <div>
+                  <p className="text-caption text-warm-400">支付状态</p>
+                  <span className="badge-tag bg-green-100 text-green-700">已支付</span>
+                </div>
+                <div>
+                  <p className="text-caption text-warm-400">支付金额</p>
+                  <p className="font-mono text-body font-semibold text-brand-700">¥{selectedPurchase.amount}</p>
+                </div>
+                <div>
+                  <p className="text-caption text-warm-400">购买时间</p>
+                  <p className="text-body text-charcoal">
+                    {new Date(selectedPurchase.createdAt).toLocaleString('zh-CN')}
+                  </p>
+                </div>
+              </div>
+              <div>
+                <p className="text-caption text-warm-400">订单编号</p>
+                <p className="font-mono text-caption text-warm-500">{selectedPurchase.id}</p>
+              </div>
+              {!info.isColumn && info.link !== '#' && (
+                <Link
+                  to={info.link}
+                  onClick={() => setSelectedPurchase(null)}
+                  className="btn-secondary flex w-full items-center justify-center gap-2"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  查看内容
+                </Link>
+              )}
+            </div>
+          )
+        })()}
+      </Modal>
     </div>
   )
 }

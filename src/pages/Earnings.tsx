@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Wallet, TrendingUp, Lock, ArrowRight } from 'lucide-react'
+import { Wallet, TrendingUp, Lock, ArrowRight, Filter, Receipt } from 'lucide-react'
 import {
   LineChart,
   Line,
@@ -11,8 +11,12 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 import { useEarningsStore } from '@/stores/earningsStore'
+import { useTransactionStore } from '@/stores/transactionStore'
+import { useAuthStore } from '@/stores/authStore'
+import { mockUsers } from '@/data/mockData'
 import StatsCard from '@/components/common/StatsCard'
 import Modal from '@/components/common/Modal'
+import type { TransactionType } from '@/types'
 
 const typeLabels: Record<string, string> = {
   article: '文章',
@@ -26,15 +30,57 @@ const typeBadgeClass: Record<string, string> = {
   audio: 'badge-coral',
 }
 
+const txTypeLabels: Record<TransactionType, string> = {
+  purchase: '单篇购买',
+  subscription: '专栏订阅',
+  reward: '打赏',
+  withdraw_freeze: '提现冻结',
+  withdraw_complete: '提现到账',
+}
+
+const txTypeBadge: Record<TransactionType, string> = {
+  purchase: 'badge-brand',
+  subscription: 'badge-gold',
+  reward: 'badge-coral',
+  withdraw_freeze: 'bg-blue-100 text-blue-700',
+  withdraw_complete: 'bg-green-100 text-green-700',
+}
+
+const txStatusLabels: Record<string, string> = {
+  completed: '已完成',
+  frozen: '冻结中',
+  settled: '已结算',
+}
+
+const filterOptions: { value: TransactionType | 'all'; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'purchase', label: '单篇购买' },
+  { value: 'subscription', label: '专栏订阅' },
+  { value: 'reward', label: '打赏' },
+  { value: 'withdraw_freeze', label: '提现冻结' },
+  { value: 'withdraw_complete', label: '提现到账' },
+]
+
 export default function Earnings() {
   const { overview, loadEarnings, requestWithdrawal } = useEarningsStore()
+  const { getTransactionsByCreator } = useTransactionStore()
+  const { currentUser } = useAuthStore()
   const [showWithdrawModal, setShowWithdrawModal] = useState(false)
   const [withdrawAmount, setWithdrawAmount] = useState('')
   const [withdrawError, setWithdrawError] = useState('')
+  const [txFilter, setTxFilter] = useState<TransactionType | 'all'>('all')
 
   useEffect(() => {
     loadEarnings()
   }, [loadEarnings])
+
+  const transactions = useMemo(() => {
+    if (!currentUser) return []
+    const all = getTransactionsByCreator(currentUser.id)
+    const sorted = [...all].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    if (txFilter === 'all') return sorted
+    return sorted.filter((t) => t.type === txFilter)
+  }, [currentUser, getTransactionsByCreator, txFilter])
 
   const progressPercent = Math.min((overview.withdrawable / 100) * 100, 100)
   const circumference = 2 * Math.PI * 54
@@ -58,6 +104,11 @@ export default function Earnings() {
     } else {
       setWithdrawError('提现申请失败')
     }
+  }
+
+  const getUserName = (userId: string) => {
+    const user = mockUsers.find((u) => u.id === userId)
+    return user?.username || '用户'
   }
 
   return (
@@ -207,6 +258,76 @@ export default function Earnings() {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div className="card-static p-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Receipt className="h-5 w-5 text-brand-600" />
+            <h3 className="font-display text-heading text-brand-700">收入流水</h3>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Filter className="h-4 w-4 text-warm-400" />
+            <select
+              value={txFilter}
+              onChange={(e) => setTxFilter(e.target.value as TransactionType | 'all')}
+              className="rounded-lg border border-warm-200 bg-white px-2.5 py-1.5 text-body-sm text-charcoal focus:border-brand-500 focus:outline-none"
+            >
+              {filterOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2">
+          {transactions.length > 0 ? (
+            transactions.map((tx) => (
+              <div
+                key={tx.id}
+                className="flex items-center gap-4 rounded-brand border border-warm-100 p-4"
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className={`badge-tag ${txTypeBadge[tx.type] || 'badge-brand'}`}>
+                      {txTypeLabels[tx.type]}
+                    </span>
+                    {tx.contentType && (
+                      <span className={`badge-tag ${typeBadgeClass[tx.contentType] || ''}`}>
+                        {typeLabels[tx.contentType] || tx.contentType}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 truncate text-body font-medium text-charcoal">
+                    {tx.sourceTitle}
+                  </p>
+                  <p className="mt-0.5 text-caption text-warm-400">
+                    付款用户：{getUserName(tx.userId)} · {new Date(tx.createdAt).toLocaleString('zh-CN')}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-body-sm font-semibold text-charcoal">
+                    ¥{tx.amount}
+                  </p>
+                  <p className="text-caption text-brand-600">
+                    分成 ¥{tx.creatorShare}
+                  </p>
+                  <p className={`mt-0.5 text-caption ${
+                    tx.status === 'completed' ? 'text-green-600' :
+                    tx.status === 'frozen' ? 'text-blue-600' : 'text-warm-400'
+                  }`}>
+                    {txStatusLabels[tx.status] || tx.status}
+                  </p>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="py-12 text-center text-warm-400">
+              <Receipt className="mx-auto h-10 w-10 text-warm-300" />
+              <p className="mt-3 text-body-sm">暂无收入流水</p>
+            </div>
+          )}
         </div>
       </div>
 
