@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Noto Sans SC', system-ui, sans-serif;
+  line-height: 1.6;
+  font-weight: 400;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: #FAFAF5;
+  color: #2C2C2C;
+}
+
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #D5CFC5 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #D5CFC5;
+    border-radius: 3px;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-brand-700 text-gold-400 px-6 py-2.5 rounded-brand font-medium transition-all duration-200 hover:bg-brand-800 hover:shadow-card-hover active:scale-[0.98];
+  }
+
+  .btn-secondary {
+    @apply border border-brand-700 text-brand-700 px-6 py-2.5 rounded-brand font-medium transition-all duration-200 hover:bg-brand-50 active:scale-[0.98];
+  }
+
+  .btn-gold {
+    @apply bg-gold-400 text-brand-700 px-6 py-2.5 rounded-brand font-semibold transition-all duration-200 hover:bg-gold-300 hover:shadow-card-hover active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply text-charcoal px-4 py-2 rounded-brand transition-all duration-200 hover:bg-warm-100 active:scale-[0.98];
+  }
+
+  .card {
+    @apply bg-white rounded-brand shadow-card transition-all duration-200 hover:shadow-card-hover hover:-translate-y-0.5;
+  }
+
+  .card-static {
+    @apply bg-white rounded-brand shadow-card;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-2.5 bg-warm-50 border border-warm-200 rounded-brand text-charcoal placeholder-warm-400 transition-all duration-200 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-200;
+  }
+
+  .badge-tag {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-caption font-medium;
+  }
+
+  .badge-brand {
+    @apply badge-tag bg-brand-50 text-brand-600;
+  }
+
+  .badge-gold {
+    @apply badge-tag bg-gold-50 text-gold-600;
+  }
+
+  .badge-coral {
+    @apply badge-tag bg-red-50 text-coral;
+  }
+
+  .section-title {
+    @apply font-display text-display-sm text-brand-700;
+  }
+}
