@@ -10,7 +10,7 @@ import type { CopyrightCert, Content } from '@/types'
 export default function CreatorCopyright() {
   const currentUser = useAuthStore((s) => s.currentUser)
   const { contents, loadContents } = useContentStore()
-  const [selectedCert, setSelectedCert] = useState<(CopyrightCert & { contentTitle: string }) | null>(null)
+  const [selectedCert, setSelectedCert] = useState<(CopyrightCert & { contentTitle: string; contentStatus: string }) | null>(null)
 
   useEffect(() => {
     loadContents()
@@ -24,7 +24,8 @@ export default function CreatorCopyright() {
       .filter((cert) => myContentIds.has(cert.contentId))
       .map((cert) => {
         const content = contents.find((c) => c.id === cert.contentId)
-        return { ...cert, contentTitle: content?.title ?? '未知内容' }
+        const contentStatus = contents.find((c) => c.id === cert.contentId)?.status ?? 'pending'
+        return { ...cert, contentTitle: content?.title ?? '未知内容', contentStatus }
       })
   }, [contents, currentUser?.id])
 
@@ -43,7 +44,7 @@ export default function CreatorCopyright() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: i * 0.08 }}
           >
-            <div className="relative overflow-hidden rounded-brand border-2 border-gold-400 bg-white shadow-card">
+            <div className={`relative overflow-hidden rounded-brand border-2 border-gold-400 bg-white shadow-card${cert.contentStatus === 'rejected' ? ' opacity-50' : ''}`}>
               <div className="absolute left-0 top-0 h-8 w-8 border-b-2 border-r-2 border-gold-400" />
               <div className="absolute right-0 top-0 h-8 w-8 border-b-2 border-l-2 border-gold-400" />
               <div className="absolute bottom-0 left-0 h-8 w-8 border-t-2 border-r-2 border-gold-400" />
@@ -62,6 +63,16 @@ export default function CreatorCopyright() {
                   <div className="flex items-center justify-between text-body-sm">
                     <span className="text-warm-400">证书编号</span>
                     <span className="font-mono text-brand-700">{cert.certNumber}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-body-sm">
+                    <span className="text-warm-400">证书状态</span>
+                    {cert.contentStatus === 'approved' ? (
+                      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-caption font-medium text-emerald-600">证书有效</span>
+                    ) : cert.contentStatus === 'rejected' ? (
+                      <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-caption font-medium text-red-500">证书无效</span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-caption font-medium text-amber-600">待生效</span>
+                    )}
                   </div>
                   <div className="flex items-center justify-between text-body-sm">
                     <span className="text-warm-400">内容哈希</span>
@@ -138,6 +149,16 @@ export default function CreatorCopyright() {
                 <div className="flex justify-between pb-2">
                   <span className="text-warm-400">签发机构</span>
                   <span className="font-medium text-charcoal">内容平台版权中心</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-warm-400">证书状态</span>
+                  {selectedCert.contentStatus === 'approved' ? (
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-caption font-medium text-emerald-600">证书有效</span>
+                  ) : selectedCert.contentStatus === 'rejected' ? (
+                    <span className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-caption font-medium text-red-500">证书无效</span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-caption font-medium text-amber-600">待生效</span>
+                  )}
                 </div>
               </div>
 

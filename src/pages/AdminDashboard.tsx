@@ -74,7 +74,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     loadDashboard()
-  }, [loadDashboard])
+  }, [filterType, filterPeriod, loadDashboard])
 
   if (!dashboard) return null
 

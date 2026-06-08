@@ -38,6 +38,10 @@ export const useReviewStore = create<ReviewState>()((set) => ({
         content.status = 'approved';
         content.publishedAt = now;
       }
+      if (item.content) {
+        item.content.status = 'approved';
+        item.content.publishedAt = now;
+      }
     }
   },
 
@@ -58,6 +62,9 @@ export const useReviewStore = create<ReviewState>()((set) => ({
       const content = mockContents.find((c) => c.id === item.contentId);
       if (content) {
         content.status = 'rejected';
+      }
+      if (item.content) {
+        item.content.status = 'rejected';
       }
     }
   },
@@ -90,6 +97,15 @@ export const useReviewStore = create<ReviewState>()((set) => ({
         if (content) {
           content.status = 'approved';
           content.publishedAt = now;
+        }
+        const reviewItem = mockReviewItems.find((r) => r.contentId === appeal.contentId);
+        if (reviewItem) {
+          reviewItem.status = 'approved';
+          reviewItem.reviewedAt = now;
+          if (reviewItem.content) {
+            reviewItem.content.status = 'approved';
+            reviewItem.content.publishedAt = now;
+          }
         }
       }
     }

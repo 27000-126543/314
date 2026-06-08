@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { PenSquare, BookOpen, BarChart3, Shield, Eye, Heart, Coins, FileText, Clock } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useContentStore } from '@/stores/contentStore'
+import { mockReviewItems } from '@/data/mockData'
 import StatsCard from '@/components/common/StatsCard'
 
 const statusLabels: Record<string, string> = {
@@ -126,6 +127,14 @@ export default function CreatorCenter() {
                       {content.likes}
                     </span>
                   </div>
+                  {content.status === 'rejected' && (() => {
+                    const note = mockReviewItems.find(r => r.contentId === content.id)?.reviewNote
+                    return note ? (
+                      <p className="mt-1.5 rounded bg-red-50 px-2 py-1 text-caption text-red-500">
+                        {note}
+                      </p>
+                    ) : null
+                  })()}
                 </div>
                 <span className={`badge-tag shrink-0 ${statusClass[content.status]}`}>
                   {statusLabels[content.status]}

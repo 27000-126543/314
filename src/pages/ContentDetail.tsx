@@ -3,11 +3,13 @@ import { useParams, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Heart, MessageSquare, Bookmark, Share2, Gift, Lock,
-  Play, Pause, Volume2, ChevronUp, X, Send, Eye,
+  Play, Pause, X, Send, Eye, AlertCircle,
 } from 'lucide-react'
 import { useContentStore } from '@/stores/contentStore'
 import { useAuthStore } from '@/stores/authStore'
-import { mockComments } from '@/data/mockData'
+import { useInteractionStore } from '@/stores/interactionStore'
+import { useEarningsStore } from '@/stores/earningsStore'
+import { mockComments, mockColumns } from '@/data/mockData'
 import Modal from '@/components/common/Modal'
 import type { Comment } from '@/types'
 
@@ -25,20 +27,25 @@ const typeBadgeClass: Record<string, string> = {
 
 const presetAmounts = [5, 10, 20, 50]
 
+const CREATOR_SHARE = 0.7
+
 export default function ContentDetail() {
   const { contentId } = useParams<{ contentId: string }>()
-  const { contents, loadContents, likeContent } = useContentStore()
+  const { contents, loadContents, likeContent, refreshContents } = useContentStore()
   const { currentUser } = useAuthStore()
+  const { hasPurchased, purchaseContent, purchaseColumn, rewardContent } = useInteractionStore()
+  const { addRevenue } = useEarningsStore()
 
-  const [purchased, setPurchased] = useState(false)
   const [liked, setLiked] = useState(false)
   const [bookmarked, setBookmarked] = useState(false)
   const [following, setFollowing] = useState(false)
   const [showPaymentModal, setShowPaymentModal] = useState(false)
+  const [subscribeColumn, setSubscribeColumn] = useState(false)
   const [showRewardDrawer, setShowRewardDrawer] = useState(false)
   const [rewardAmount, setRewardAmount] = useState<number | null>(null)
   const [customReward, setCustomReward] = useState('')
   const [showToast, setShowToast] = useState(false)
+  const [toastMessage, setToastMessage] = useState('')
   const [commentText, setCommentText] = useState('')
   const [comments, setComments] = useState<Comment[]>([])
   const [playing, setPlaying] = useState(false)
@@ -46,6 +53,10 @@ export default function ContentDetail() {
   useEffect(() => {
     if (contents.length === 0) loadContents()
   }, [contents.length, loadContents])
+
+  useEffect(() => {
+    refreshContents()
+  }, [refreshContents])
 
   const content = useMemo(() => {
     return contents.find((c) => c.id === contentId)
@@ -70,8 +81,11 @@ export default function ContentDetail() {
   }
 
   const isPaid = content.paymentType !== 'free'
-  const canReadFull = !isPaid || purchased
+  const alreadyPurchased = hasPurchased(content.id, content.columnId)
+  const canReadFull = !isPaid || alreadyPurchased
   const previewText = content.body.slice(0, 200)
+
+  const column = content.columnId ? mockColumns.find((c) => c.id === content.columnId) : null
 
   const handleLike = () => {
     if (!liked) {
@@ -80,14 +94,40 @@ export default function ContentDetail() {
     }
   }
 
+  const handlePurchase = () => {
+    if (!currentUser) return
+
+    if (subscribeColumn && column) {
+      purchaseColumn(column.id, column.price, currentUser.id)
+      const creatorRevenue = Math.round(column.price * CREATOR_SHARE * 100) / 100
+      addRevenue(creatorRevenue)
+    } else {
+      purchaseContent(content.id, content.price, currentUser.id)
+      const creatorRevenue = Math.round(content.price * CREATOR_SHARE * 100) / 100
+      addRevenue(creatorRevenue)
+    }
+    setShowPaymentModal(false)
+    setToastMessage('购买成功！')
+    setShowToast(true)
+    setTimeout(() => setShowToast(false), 2500)
+  }
+
   const handleReward = () => {
     const amount = rewardAmount ?? (customReward ? parseFloat(customReward) : 0)
-    if (amount <= 0) return
-    setShowRewardDrawer(false)
-    setShowToast(true)
-    setRewardAmount(null)
-    setCustomReward('')
-    setTimeout(() => setShowToast(false), 2500)
+    if (!amount || amount <= 0 || isNaN(amount)) return
+
+    const success = rewardContent(content.id, amount, currentUser?.id ?? 'anon')
+    if (success) {
+      const creatorRevenue = Math.round(amount * CREATOR_SHARE * 100) / 100
+      addRevenue(creatorRevenue)
+      refreshContents()
+      setShowRewardDrawer(false)
+      setToastMessage('打赏成功！已实时到账')
+      setShowToast(true)
+      setRewardAmount(null)
+      setCustomReward('')
+      setTimeout(() => setShowToast(false), 2500)
+    }
   }
 
   const handleAddComment = () => {
@@ -109,6 +149,9 @@ export default function ContentDetail() {
     const h = 12 + Math.sin(i * 0.5) * 16 + Math.random() * 12
     return h
   })
+
+  const payPrice = subscribeColumn && column ? column.price : content.price
+  const payLabel = subscribeColumn && column ? `订阅专栏 · ¥${column.price}` : `单篇购买 · ¥${content.price}`
 
   return (
     <div className="min-h-screen bg-ivory pb-24">
@@ -185,58 +228,99 @@ export default function ContentDetail() {
           )}
 
           {content.type === 'video' && (
-            <div className="mb-4 overflow-hidden rounded-brand bg-charcoal">
-              <div className="relative flex aspect-video items-center justify-center">
-                <img src={content.coverImage} alt={content.title} className="absolute inset-0 h-full w-full object-cover opacity-60" />
-                <button className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-gold-400/90 text-brand-800 shadow-elevated transition-transform hover:scale-105">
-                  <Play className="h-7 w-7 ml-1" />
-                </button>
+            canReadFull ? (
+              <div className="mb-4 overflow-hidden rounded-brand bg-charcoal">
+                <div className="relative flex aspect-video items-center justify-center">
+                  <img src={content.coverImage} alt={content.title} className="absolute inset-0 h-full w-full object-cover opacity-60" />
+                  <button
+                    onClick={() => setPlaying(!playing)}
+                    className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-gold-400/90 text-brand-800 shadow-elevated transition-transform hover:scale-105"
+                  >
+                    {playing ? <Pause className="h-7 w-7" /> : <Play className="h-7 w-7 ml-1" />}
+                  </button>
+                </div>
+                {playing && (
+                  <div className="px-4 py-3">
+                    <p className="text-body-sm text-ivory">{content.body}</p>
+                  </div>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="mb-4 overflow-hidden rounded-brand bg-charcoal">
+                <div className="relative flex aspect-video items-center justify-center">
+                  <img src={content.coverImage} alt={content.title} className="absolute inset-0 h-full w-full object-cover opacity-30" />
+                  <div className="relative z-10 flex flex-col items-center">
+                    <Lock className="mb-3 h-12 w-12 text-gold-400" />
+                    <p className="text-body font-medium text-ivory">视频内容需付费观看</p>
+                    <button
+                      onClick={() => setShowPaymentModal(true)}
+                      className="btn-gold mt-3"
+                    >
+                      购买视频 · ¥{content.price}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {content.type === 'audio' && (
-            <div className="mb-4 rounded-brand bg-gradient-to-r from-brand-800 to-brand-700 p-6">
-              <div className="mb-4 flex items-center gap-4">
-                <img src={content.coverImage} alt={content.title} className="h-16 w-16 rounded-brand object-cover" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-body font-medium text-ivory">{content.title}</p>
-                  <p className="text-caption text-brand-200">{content.authorName}</p>
+            canReadFull ? (
+              <div className="mb-4 rounded-brand bg-gradient-to-r from-brand-800 to-brand-700 p-6">
+                <div className="mb-4 flex items-center gap-4">
+                  <img src={content.coverImage} alt={content.title} className="h-16 w-16 rounded-brand object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body font-medium text-ivory">{content.title}</p>
+                    <p className="text-caption text-brand-200">{content.authorName}</p>
+                  </div>
+                  <button
+                    onClick={() => setPlaying(!playing)}
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-gold-400 text-brand-800 transition-transform hover:scale-105"
+                  >
+                    {playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
+                  </button>
                 </div>
-                <button
-                  onClick={() => setPlaying(!playing)}
-                  className="flex h-12 w-12 items-center justify-center rounded-full bg-gold-400 text-brand-800 transition-transform hover:scale-105"
-                >
-                  {playing ? <Pause className="h-5 w-5" /> : <Play className="ml-0.5 h-5 w-5" />}
-                </button>
-              </div>
-              <div className="flex items-end gap-[3px] px-2">
-                {bars.map((h, i) => (
-                  <motion.div
-                    key={i}
-                    className={`w-1 rounded-full ${playing ? 'bg-gold-400' : 'bg-brand-400'}`}
-                    initial={{ height: 4 }}
-                    animate={{ height: playing ? h : 4 }}
-                    transition={{
-                      duration: 0.4,
-                      repeat: playing ? Infinity : 0,
-                      repeatType: 'reverse',
-                      delay: i * 0.03,
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="mt-3 flex items-center justify-between text-caption text-brand-200">
-                <span>0:00</span>
-                <div className="mx-3 h-1 flex-1 rounded-full bg-brand-600">
-                  <div className="h-1 w-1/3 rounded-full bg-gold-400" />
+                <div className="flex items-end gap-[3px] px-2">
+                  {bars.map((h, i) => (
+                    <motion.div
+                      key={i}
+                      className={`w-1 rounded-full ${playing ? 'bg-gold-400' : 'bg-brand-400'}`}
+                      initial={{ height: 4 }}
+                      animate={{ height: playing ? h : 4 }}
+                      transition={{
+                        duration: 0.4,
+                        repeat: playing ? Infinity : 0,
+                        repeatType: 'reverse',
+                        delay: i * 0.03,
+                      }}
+                    />
+                  ))}
                 </div>
-                <span>3:42</span>
+                <div className="mt-3 flex items-center justify-between text-caption text-brand-200">
+                  <span>0:00</span>
+                  <div className="mx-3 h-1 flex-1 rounded-full bg-brand-600">
+                    <div className="h-1 w-1/3 rounded-full bg-gold-400" />
+                  </div>
+                  <span>3:42</span>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="mb-4 rounded-brand bg-gradient-to-r from-brand-800 to-brand-700 p-6">
+                <div className="flex flex-col items-center py-6">
+                  <Lock className="mb-3 h-12 w-12 text-gold-400" />
+                  <p className="text-body font-medium text-ivory">音频内容需付费收听</p>
+                  <button
+                    onClick={() => setShowPaymentModal(true)}
+                    className="btn-gold mt-3"
+                  >
+                    购买音频 · ¥{content.price}
+                  </button>
+                </div>
+              </div>
+            )
           )}
 
-          {isPaid && !canReadFull && content.type !== 'article' && (
+          {isPaid && !canReadFull && content.type === 'article' && (
             <div className="relative mt-4 rounded-brand border border-warm-200 bg-white p-6 text-center">
               <Lock className="mx-auto mb-2 h-8 w-8 text-gold-400" />
               <p className="text-body font-medium text-brand-700">此内容需付费查看</p>
@@ -294,7 +378,7 @@ export default function ContentDetail() {
           </button>
           <button className="flex flex-col items-center gap-0.5">
             <MessageSquare className="h-5 w-5 text-warm-400" />
-            <span className="text-caption text-warm-400">{content.comments}</span>
+            <span className="text-caption text-warm-400">{comments.length}</span>
           </button>
           <button onClick={() => setBookmarked(!bookmarked)} className="flex flex-col items-center gap-0.5">
             <Bookmark className={`h-5 w-5 ${bookmarked ? 'fill-gold-400 text-gold-400' : 'text-warm-400'}`} />
@@ -306,7 +390,7 @@ export default function ContentDetail() {
           </button>
           <button onClick={() => setShowRewardDrawer(true)} className="flex flex-col items-center gap-0.5">
             <Gift className="h-5 w-5 text-gold-400" />
-            <span className="text-caption text-gold-600">打赏</span>
+            <span className="text-caption text-gold-600">打赏 {content.rewards > 0 ? `(${content.rewards})` : ''}</span>
           </button>
         </div>
       </div>
@@ -317,24 +401,45 @@ export default function ContentDetail() {
             <p className="text-body font-medium text-charcoal">{content.title}</p>
             <p className="mt-1 text-body-sm text-warm-400">{content.authorName}</p>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-display text-display text-gold-500">¥{content.price}</span>
-            <span className="text-body-sm text-warm-400">/ 单篇购买</span>
-          </div>
-          {content.columnId && (
-            <label className="flex cursor-pointer items-center gap-3 rounded-brand border border-warm-200 p-3 transition-colors hover:bg-warm-50">
-              <input type="checkbox" className="h-4 w-4 rounded border-warm-300 text-brand-700 focus:ring-brand-500" />
-              <div className="flex-1">
-                <p className="text-body-sm font-medium text-charcoal">订阅专栏更划算</p>
-                <p className="text-caption text-warm-400">解锁专栏全部内容</p>
-              </div>
-            </label>
-          )}
+
           <button
-            onClick={() => { setPurchased(true); setShowPaymentModal(false) }}
+            onClick={() => setSubscribeColumn(false)}
+            className={`w-full rounded-brand border-2 p-4 text-left transition-all ${
+              !subscribeColumn ? 'border-brand-700 bg-brand-50' : 'border-warm-200 hover:border-warm-300'
+            }`}
+          >
+            <div className="flex items-baseline justify-between">
+              <span className="text-body font-medium text-charcoal">单篇购买</span>
+              <span className="font-display text-heading text-gold-500">¥{content.price}</span>
+            </div>
+          </button>
+
+          {column && (
+            <button
+              onClick={() => setSubscribeColumn(true)}
+              className={`w-full rounded-brand border-2 p-4 text-left transition-all ${
+                subscribeColumn ? 'border-brand-700 bg-brand-50' : 'border-warm-200 hover:border-warm-300'
+              }`}
+            >
+              <div className="flex items-baseline justify-between">
+                <div>
+                  <span className="text-body font-medium text-charcoal">订阅专栏更划算</span>
+                  <p className="mt-0.5 text-caption text-warm-400">解锁专栏全部{column.contentCount}篇内容</p>
+                </div>
+                <span className="font-display text-heading text-gold-500">¥{column.price}</span>
+              </div>
+            </button>
+          )}
+
+          <div className="rounded-brand bg-warm-50 p-3">
+            <p className="text-caption text-warm-400">平台分成：70%归创作者，30%平台服务费</p>
+          </div>
+
+          <button
+            onClick={handlePurchase}
             className="btn-gold w-full"
           >
-            确认支付 ¥{content.price}
+            确认支付 · {payLabel}
           </button>
         </div>
       </Modal>
@@ -381,13 +486,28 @@ export default function ContentDetail() {
                 <input
                   value={customReward}
                   onChange={(e) => { setCustomReward(e.target.value); setRewardAmount(null) }}
-                  placeholder="自定义金额"
+                  placeholder="自定义金额（需大于0）"
                   type="number"
                   min="1"
                   className="input-field"
                 />
+                {customReward && (parseFloat(customReward) <= 0 || isNaN(parseFloat(customReward))) && (
+                  <p className="mt-1 flex items-center gap-1 text-caption text-coral">
+                    <AlertCircle className="h-3 w-3" />
+                    打赏金额必须大于0
+                  </p>
+                )}
               </div>
-              <button onClick={handleReward} className="btn-gold w-full">
+              <button
+                onClick={handleReward}
+                disabled={
+                  (() => {
+                    const amt = rewardAmount ?? (customReward ? parseFloat(customReward) : 0)
+                    return !amt || amt <= 0 || isNaN(amt)
+                  })()
+                }
+                className="btn-gold w-full disabled:opacity-50 disabled:cursor-not-allowed"
+              >
                 确认打赏 ¥{rewardAmount ?? (customReward || 0)}
               </button>
             </motion.div>
@@ -403,7 +523,7 @@ export default function ContentDetail() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
           >
-            打赏成功！已实时到账
+            {toastMessage}
           </motion.div>
         )}
       </AnimatePresence>

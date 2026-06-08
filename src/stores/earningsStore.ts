@@ -8,6 +8,7 @@ interface EarningsState {
   loadEarnings: () => void;
   requestWithdrawal: (amount: number) => boolean;
   loadWithdrawals: () => void;
+  addRevenue: (amount: number) => void;
 }
 
 export const useEarningsStore = create<EarningsState>()((set, get) => ({
@@ -21,19 +22,12 @@ export const useEarningsStore = create<EarningsState>()((set, get) => ({
   withdrawals: [],
 
   loadEarnings: () => {
-    const jitter = (base: number) => Math.round(base * (0.95 + Math.random() * 0.1) * 100) / 100;
     const overview: EarningsOverview = {
-      totalEarnings: jitter(mockEarningsOverview.totalEarnings),
-      withdrawable: jitter(mockEarningsOverview.withdrawable),
-      frozen: jitter(mockEarningsOverview.frozen),
-      monthlyTrend: mockEarningsOverview.monthlyTrend.map((m) => ({
-        ...m,
-        earnings: jitter(m.earnings),
-      })),
-      contentBreakdown: mockEarningsOverview.contentBreakdown.map((c) => ({
-        ...c,
-        revenue: jitter(c.revenue),
-      })),
+      totalEarnings: mockEarningsOverview.totalEarnings,
+      withdrawable: mockEarningsOverview.withdrawable,
+      frozen: mockEarningsOverview.frozen,
+      monthlyTrend: mockEarningsOverview.monthlyTrend.map((m) => ({ ...m })),
+      contentBreakdown: mockEarningsOverview.contentBreakdown.map((c) => ({ ...c })),
     };
     set({ overview });
   },
@@ -64,5 +58,17 @@ export const useEarningsStore = create<EarningsState>()((set, get) => ({
 
   loadWithdrawals: () => {
     set({ withdrawals: [...mockWithdrawalRecords] });
+  },
+
+  addRevenue: (amount: number) => {
+    mockEarningsOverview.totalEarnings += amount;
+    mockEarningsOverview.withdrawable += amount;
+    set((state) => ({
+      overview: {
+        ...state.overview,
+        totalEarnings: state.overview.totalEarnings + amount,
+        withdrawable: state.overview.withdrawable + amount,
+      },
+    }));
   },
 }));

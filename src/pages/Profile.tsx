@@ -3,7 +3,8 @@ import { Link, NavLink } from 'react-router-dom'
 import { Camera, PenTool, Crown, Eye, ShoppingBag, Heart } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 import { useContentStore } from '@/stores/contentStore'
-import { mockPurchases, mockUsers } from '@/data/mockData'
+import { useInteractionStore } from '@/stores/interactionStore'
+import { mockUsers, mockColumns } from '@/data/mockData'
 import ContentCard from '@/components/common/ContentCard'
 
 const tabs = [
@@ -19,6 +20,7 @@ const creatorLevels = ['新手创作者', '成长创作者', '优秀创作者', 
 export default function Profile() {
   const { currentUser, becomeCreator } = useAuthStore()
   const { contents } = useContentStore()
+  const { getUserPurchases } = useInteractionStore()
   const [activeTab, setActiveTab] = useState<TabKey>('browse')
 
   if (!currentUser) {
@@ -33,7 +35,7 @@ export default function Profile() {
   }
 
   const browseContents = contents.length > 0 ? contents.slice(0, 6) : []
-  const purchases = mockPurchases.filter((p) => p.userId === currentUser.id || p.userId === 'u009')
+  const purchases = getUserPurchases(currentUser.id)
   const followedCreators = mockUsers.filter((u) => u.isCreator).slice(0, 5)
 
   return (
@@ -159,22 +161,26 @@ export default function Profile() {
                   {purchases.length > 0 ? (
                     <div className="space-y-3">
                       {purchases.map((purchase) => {
+                        const isColumn = purchase.contentId.startsWith('col')
                         const content = contents.find((c) => c.id === purchase.contentId)
+                        const column = isColumn ? mockColumns.find((c) => c.id === purchase.contentId) : null
+                        const title = isColumn ? (column?.title || '未知专栏') : (content?.title || '未知内容')
+                        const coverImage = isColumn ? column?.coverImage : content?.coverImage
                         return (
                           <div
                             key={purchase.id}
                             className="flex items-center gap-4 rounded-brand border border-warm-100 p-4"
                           >
-                            {content && (
+                            {coverImage && (
                               <img
-                                src={content.coverImage}
-                                alt={content.title}
+                                src={coverImage}
+                                alt={title}
                                 className="h-16 w-24 rounded-brand object-cover"
                               />
                             )}
                             <div className="flex-1 min-w-0">
                               <h4 className="truncate text-body font-medium text-charcoal">
-                                {content?.title || '未知内容'}
+                                {title}
                               </h4>
                               <p className="mt-1 text-caption text-warm-400">
                                 {new Date(purchase.createdAt).toLocaleDateString('zh-CN')}
