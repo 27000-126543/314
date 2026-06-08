@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User } from '@/types';
 import { mockUsers } from '@/data/mockData';
+import { useInteractionStore } from '@/stores/interactionStore';
 
 interface RegisterData {
   username: string;
@@ -32,6 +33,7 @@ export const useAuthStore = create<AuthState>()(
         await new Promise((r) => setTimeout(r, 500));
         const user = mockUsers.find((u) => u.email === email);
         if (user) {
+          useInteractionStore.getState().setCurrentUser(user.id);
           set({ currentUser: user, isAuthenticated: true, isLoading: false });
           return true;
         }
@@ -62,11 +64,13 @@ export const useAuthStore = create<AuthState>()(
           createdAt: new Date().toISOString(),
         };
         mockUsers.push(newUser);
+        useInteractionStore.getState().setCurrentUser(newUser.id);
         set({ currentUser: newUser, isAuthenticated: true, isLoading: false });
         return true;
       },
 
       logout: () => {
+        useInteractionStore.getState().setCurrentUser(null);
         set({ currentUser: null, isAuthenticated: false });
       },
 

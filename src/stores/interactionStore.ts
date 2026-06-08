@@ -5,28 +5,40 @@ import { mockPurchases, mockRewards, mockContents, mockEarningsOverview, mockAdm
 
 const CREATOR_SHARE = 0.7;
 
-interface InteractionState {
+interface UserPurchaseData {
   purchasedContentIds: string[];
   purchasedColumnIds: string[];
-  userPurchases: Purchase[];
+  purchases: Purchase[];
+}
+
+interface InteractionState {
+  allUserData: Record<string, UserPurchaseData>;
+  currentUserId: string | null;
+  setCurrentUser: (userId: string | null) => void;
   purchaseContent: (contentId: string, price: number, userId: string) => void;
   purchaseColumn: (columnId: string, price: number, userId: string) => void;
   hasPurchased: (contentId: string, columnId: string | null) => boolean;
   rewardContent: (contentId: string, amount: number, userId: string) => boolean;
   getUserPurchases: (userId: string) => Purchase[];
-  loadPurchases: () => void;
+}
+
+function getUserData(state: InteractionState, userId: string): UserPurchaseData {
+  return state.allUserData[userId] || { purchasedContentIds: [], purchasedColumnIds: [], purchases: [] };
 }
 
 export const useInteractionStore = create<InteractionState>()(
   persist(
     (set, get) => ({
-      purchasedContentIds: [],
-      purchasedColumnIds: [],
-      userPurchases: [],
+      allUserData: {},
+      currentUserId: null,
+
+      setCurrentUser: (userId: string | null) => {
+        set({ currentUserId: userId });
+      },
 
       purchaseContent: (contentId: string, price: number, userId: string) => {
-        const { purchasedContentIds } = get();
-        if (purchasedContentIds.includes(contentId)) return;
+        const userData = getUserData(get(), userId);
+        if (userData.purchasedContentIds.includes(contentId)) return;
 
         const purchase: Purchase = {
           id: `p${Date.now()}`,
@@ -48,14 +60,20 @@ export const useInteractionStore = create<InteractionState>()(
         mockAdminDashboard.totalRevenue += price;
 
         set((state) => ({
-          purchasedContentIds: [...state.purchasedContentIds, contentId],
-          userPurchases: [...state.userPurchases, purchase],
+          allUserData: {
+            ...state.allUserData,
+            [userId]: {
+              purchasedContentIds: [...userData.purchasedContentIds, contentId],
+              purchasedColumnIds: userData.purchasedColumnIds,
+              purchases: [...userData.purchases, purchase],
+            },
+          },
         }));
       },
 
       purchaseColumn: (columnId: string, price: number, userId: string) => {
-        const { purchasedColumnIds } = get();
-        if (purchasedColumnIds.includes(columnId)) return;
+        const userData = getUserData(get(), userId);
+        if (userData.purchasedColumnIds.includes(columnId)) return;
 
         const purchase: Purchase = {
           id: `p${Date.now()}`,
@@ -83,15 +101,24 @@ export const useInteractionStore = create<InteractionState>()(
         }
 
         set((state) => ({
-          purchasedColumnIds: [...state.purchasedColumnIds, columnId],
-          userPurchases: [...state.userPurchases, purchase],
+          allUserData: {
+            ...state.allUserData,
+            [userId]: {
+              purchasedContentIds: userData.purchasedContentIds,
+              purchasedColumnIds: [...userData.purchasedColumnIds, columnId],
+              purchases: [...userData.purchases, purchase],
+            },
+          },
         }));
       },
 
       hasPurchased: (contentId: string, columnId: string | null) => {
-        const { purchasedContentIds, purchasedColumnIds } = get();
-        if (purchasedContentIds.includes(contentId)) return true;
-        if (columnId && purchasedColumnIds.includes(columnId)) return true;
+        const { currentUserId, allUserData } = get();
+        if (!currentUserId) return false;
+        const userData = allUserData[currentUserId];
+        if (!userData) return false;
+        if (userData.purchasedContentIds.includes(contentId)) return true;
+        if (columnId && userData.purchasedColumnIds.includes(columnId)) return true;
         return false;
       },
 
@@ -120,18 +147,16 @@ export const useInteractionStore = create<InteractionState>()(
       },
 
       getUserPurchases: (userId: string) => {
-        return mockPurchases.filter((p) => p.userId === userId);
-      },
-
-      loadPurchases: () => {
-        set({ userPurchases: [...mockPurchases] });
+        const { allUserData } = get();
+        const userData = allUserData[userId];
+        if (!userData) return [];
+        return userData.purchases;
       },
     }),
     {
       name: 'interaction-storage',
       partialize: (state) => ({
-        purchasedContentIds: state.purchasedContentIds,
-        purchasedColumnIds: state.purchasedColumnIds,
+        allUserData: state.allUserData,
       }),
     }
   )
