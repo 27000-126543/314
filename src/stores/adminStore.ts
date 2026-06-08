@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { AdminDashboard, ContentType } from '@/types';
-import { mockAdminDashboard, mockContents, mockUsers } from '@/data/mockData';
+import { mockAdminDashboard, mockContents } from '@/data/mockData';
 import { useTransactionStore } from '@/stores/transactionStore';
 
 type FilterPeriod = '7d' | '30d' | '90d' | '1y';
@@ -15,6 +15,10 @@ function filterByPeriod<T extends { date: string }>(data: T[], period: FilterPer
   const daysMap: Record<FilterPeriod, number> = { '7d': 7, '30d': 30, '90d': 90, '1y': 365 };
   const cutoff = getDaysAgo(daysMap[period]);
   return data.filter((item) => new Date(item.date) >= cutoff);
+}
+
+function deepClone<T>(obj: T): T {
+  return JSON.parse(JSON.stringify(obj));
 }
 
 interface AdminState {
@@ -40,17 +44,14 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
       (t) => t.type === 'purchase' || t.type === 'subscription' || t.type === 'reward'
     );
 
-    let filteredTx = revenueTransactions;
+    let filteredRevenueTx = revenueTransactions;
     if (filterType) {
-      filteredTx = filteredTx.filter(
-        (t) => t.contentType === filterType ||
-          (t.type === 'subscription' && t.columnId !== null)
-      );
+      filteredRevenueTx = revenueTransactions.filter((t) => t.contentType === filterType);
     }
 
-    const baseRevenue = mockAdminDashboard.totalRevenue;
-    const baseTrendSum = mockAdminDashboard.revenueTrend.reduce((s, r) => s + r.revenue, 0);
-    const liveDelta = filteredTx.reduce((s, t) => s + t.amount, 0);
+    const liveTotal = filteredRevenueTx.reduce((s, t) => s + t.amount, 0);
+    const liveCreatorShare = filteredRevenueTx.reduce((s, t) => s + t.creatorShare, 0);
+    const livePlatformShare = filteredRevenueTx.reduce((s, t) => s + t.platformShare, 0);
 
     const approvedContents = mockContents.filter((c) => c.status === 'approved');
     const typeFiltered = filterType
@@ -59,44 +60,38 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
 
     const totalContent = typeFiltered.length;
 
-    let contentByType = mockAdminDashboard.contentByType;
+    let contentByType = deepClone(mockAdminDashboard.contentByType);
     if (filterType) {
       contentByType = contentByType.filter((c) => c.type === filterType);
     }
 
-    const revenueTrendBase = mockAdminDashboard.revenueTrend;
+    const revenueTrendBase = deepClone(mockAdminDashboard.revenueTrend);
     const filteredRevenueTrend = filterByPeriod(revenueTrendBase, filterPeriod);
-    if (filteredRevenueTrend.length > 0) {
-      const trendDelta = liveDelta - (baseRevenue - baseTrendSum);
-      if (trendDelta > 0) {
-        const lastEntry = filteredRevenueTrend[filteredRevenueTrend.length - 1];
-        lastEntry.revenue += trendDelta;
-      }
+    if (filteredRevenueTrend.length > 0 && liveTotal > 0) {
+      const lastEntry = filteredRevenueTrend[filteredRevenueTrend.length - 1];
+      lastEntry.revenue += liveTotal;
     }
 
-    const filteredRetention = filterByPeriod(mockAdminDashboard.userRetention, filterPeriod);
-    const filteredReviewEff = filterByPeriod(mockAdminDashboard.reviewEfficiency, filterPeriod);
+    const filteredRetention = filterByPeriod(deepClone(mockAdminDashboard.userRetention), filterPeriod);
+    const filteredReviewEff = filterByPeriod(deepClone(mockAdminDashboard.reviewEfficiency), filterPeriod);
 
     let avgReviewTime = mockAdminDashboard.avgReviewTime;
     if (filteredReviewEff.length > 0) {
       avgReviewTime = Math.round((filteredReviewEff.reduce((s, r) => s + r.avgTime, 0) / filteredReviewEff.length) * 10) / 10;
     }
 
-    let totalRevenue = baseRevenue + liveDelta;
+    let totalRevenue = mockAdminDashboard.totalRevenue + liveTotal;
     if (filterType) {
       const typeContentRevenue = typeFiltered.reduce((s, c) => s + c.revenue, 0);
-      const typeTxRevenue = filteredTx
-        .filter((t) => t.contentType === filterType)
-        .reduce((s, t) => s + t.amount, 0);
-      totalRevenue = typeContentRevenue + typeTxRevenue;
+      totalRevenue = typeContentRevenue + liveTotal;
     }
 
-    const creatorActivity = mockAdminDashboard.creatorActivity
+    const creatorActivity = deepClone(mockAdminDashboard.creatorActivity)
       .map((c) => {
         const creatorContents = filterType
           ? mockContents.filter((mc) => mc.authorId === c.creatorId && mc.type === filterType && mc.status === 'approved')
           : mockContents.filter((mc) => mc.authorId === c.creatorId && mc.status === 'approved');
-        const creatorTxRevenue = filteredTx
+        const creatorTxRevenue = filteredRevenueTx
           .filter((t) => t.creatorId === c.creatorId)
           .reduce((s, t) => s + t.amount, 0);
         return {
@@ -139,9 +134,12 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
     const periodLabels: Record<FilterPeriod, string> = { '7d': '近7天', '30d': '近30天', '90d': '近90天', '1y': '近1年' };
 
     const allTransactions = useTransactionStore.getState().getAllTransactions();
-    const revenueTransactions = allTransactions.filter(
+    let filteredTx = allTransactions.filter(
       (t) => t.type === 'purchase' || t.type === 'subscription' || t.type === 'reward'
     );
+    if (filterType) {
+      filteredTx = filteredTx.filter((t) => t.contentType === filterType);
+    }
 
     const reportData = {
       filterInfo: {
@@ -160,12 +158,12 @@ export const useAdminStore = create<AdminState>()((set, get) => ({
       reviewEfficiency: dashboard.reviewEfficiency,
       hotPredictions: dashboard.hotPredictions,
       transactionSummary: {
-        totalTransactions: revenueTransactions.length,
-        purchaseCount: revenueTransactions.filter((t) => t.type === 'purchase').length,
-        subscriptionCount: revenueTransactions.filter((t) => t.type === 'subscription').length,
-        rewardCount: revenueTransactions.filter((t) => t.type === 'reward').length,
-        totalCreatorShare: revenueTransactions.reduce((s, t) => s + t.creatorShare, 0),
-        totalPlatformShare: revenueTransactions.reduce((s, t) => s + t.platformShare, 0),
+        totalTransactions: filteredTx.length,
+        purchaseCount: filteredTx.filter((t) => t.type === 'purchase').length,
+        subscriptionCount: filteredTx.filter((t) => t.type === 'subscription').length,
+        rewardCount: filteredTx.filter((t) => t.type === 'reward').length,
+        totalCreatorShare: filteredTx.reduce((s, t) => s + t.creatorShare, 0),
+        totalPlatformShare: filteredTx.reduce((s, t) => s + t.platformShare, 0),
       },
       exportedAt: new Date().toISOString(),
     };

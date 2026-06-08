@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Wallet, Clock, CheckCircle, XCircle, AlertCircle } from 'lucide-react'
 import { useEarningsStore } from '@/stores/earningsStore'
+import { useAuthStore } from '@/stores/authStore'
 import type { WithdrawalStatus } from '@/types'
 
 const statusLabels: Record<WithdrawalStatus, string> = {
@@ -27,14 +28,15 @@ const statusIcons: Record<WithdrawalStatus, typeof Clock> = {
 export default function EarningsWithdraw() {
   const { overview, withdrawals, loadEarnings, loadWithdrawals, requestWithdrawal } =
     useEarningsStore()
+  const { currentUser } = useAuthStore()
   const [showModal, setShowModal] = useState(false)
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
-    loadEarnings()
+    loadEarnings(currentUser?.id)
     loadWithdrawals()
-  }, [loadEarnings, loadWithdrawals])
+  }, [loadEarnings, loadWithdrawals, currentUser?.id])
 
   const handleWithdraw = () => {
     const val = parseFloat(amount)
@@ -46,7 +48,7 @@ export default function EarningsWithdraw() {
       setError('超出可提现余额')
       return
     }
-    const success = requestWithdrawal(val)
+    const success = requestWithdrawal(val, currentUser?.id)
     if (success) {
       setShowModal(false)
       setAmount('')

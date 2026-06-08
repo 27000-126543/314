@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Purchase } from '@/types';
-import { mockContents, mockEarningsOverview, mockAdminDashboard, mockColumns } from '@/data/mockData';
+import { mockContents, mockColumns } from '@/data/mockData';
 import { useTransactionStore } from '@/stores/transactionStore';
 
 const CREATOR_SHARE = 0.7;
@@ -63,9 +63,6 @@ export const useInteractionStore = create<InteractionState>()(
         const platformRevenue = Math.round(price * PLATFORM_SHARE * 100) / 100;
 
         content.revenue += creatorRevenue;
-        mockEarningsOverview.totalEarnings += creatorRevenue;
-        mockEarningsOverview.withdrawable += creatorRevenue;
-        mockAdminDashboard.totalRevenue += price;
 
         txStore.addTransaction({
           type: 'purchase',
@@ -124,9 +121,6 @@ export const useInteractionStore = create<InteractionState>()(
         creatorContents.forEach((c) => {
           c.revenue += Math.round(perContent * 100) / 100;
         });
-        mockEarningsOverview.totalEarnings += creatorRevenue;
-        mockEarningsOverview.withdrawable += creatorRevenue;
-        mockAdminDashboard.totalRevenue += price;
 
         txStore.addTransaction({
           type: 'subscription',
@@ -176,8 +170,6 @@ export const useInteractionStore = create<InteractionState>()(
         const platformRevenue = Math.round(amount * PLATFORM_SHARE * 100) / 100;
 
         content.revenue += creatorRevenue;
-        mockEarningsOverview.totalEarnings += creatorRevenue;
-        mockEarningsOverview.withdrawable += creatorRevenue;
 
         const txStore = useTransactionStore.getState();
         txStore.addTransaction({

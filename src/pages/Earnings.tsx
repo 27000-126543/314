@@ -71,8 +71,8 @@ export default function Earnings() {
   const [txFilter, setTxFilter] = useState<TransactionType | 'all'>('all')
 
   useEffect(() => {
-    loadEarnings()
-  }, [loadEarnings])
+    loadEarnings(currentUser?.id)
+  }, [loadEarnings, currentUser?.id])
 
   const transactions = useMemo(() => {
     if (!currentUser) return []
@@ -96,7 +96,7 @@ export default function Earnings() {
       setWithdrawError('超出可提现余额')
       return
     }
-    const success = requestWithdrawal(amount)
+    const success = requestWithdrawal(amount, currentUser?.id)
     if (success) {
       setShowWithdrawModal(false)
       setWithdrawAmount('')
